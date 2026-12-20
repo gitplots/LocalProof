@@ -1,0 +1,63 @@
+# Runs on every push and pull request, on Windows (the only system LocalProof supports):
+# checks that every script parses, runs the grammar engine on a sample, opens the app for its
+# self-test, and builds the installer.
+# Read-only: it uploads and publishes nothing, and it uses no secret. The action is pinned by
+# its commit.
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the exact packages in package-lock.json
+        run: npm ci
+
+      - name: Download Electron's program (it is fetched on first use, not by npm ci)
+        run: node node_modules/electron/install.js
+
+      - name: Every script parses
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($f in 'main.mjs', 'preload.cjs', 'renderer/renderer.js', 'tools/make-icon.mjs', 'tools/harper-check.mjs') {
+            node --check $f
+            if ($LASTEXITCODE) { throw "$f does not parse" }
+          }
+          foreach ($f in Get-ChildItem tools -Filter *.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { throw "$($f.Name) does not parse: $errors" }
+          }
+
+      - name: The grammar engine finds the sample's mistakes
+        run: |
+          $out = node tools/harper-check.mjs
+          $out
+          if (-not ($out -match '"slice":"Thiss"')) { throw 'Harper did not flag "Thiss"' }
+
+      - name: The app opens and passes its self-test (no Ollama here, so AI is off)
+        run: |
+          $out = & .\node_modules\electron\dist\electron.exe . --selftest --extra --user-data-dir="$env:RUNNER_TEMP\lp-userdata" 2>&1 | Out-String
+          $out
+          if ($LASTEXITCODE) { throw "Self-test exited with $LASTEXITCODE" }
+          if ($out -notmatch 'SELFTEST state .*"cards":[1-9]') { throw 'The self-test showed no cards' }
+          if ($out -notmatch 'SELFTEST ai message "Turn on the AI features') { throw 'The AI setup steps are missing' }
+
+      - name: The installer builds
+        run: npx electron-builder --win nsis --publish never

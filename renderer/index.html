@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'">
+<title>LocalProof</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="dot" aria-hidden="true"></span>LocalProof</div>
+  <div class="status" id="status" role="status">Starting checker…</div>
+  <div class="spacer"></div>
+  <label class="field">English
+    <select id="dialect">
+      <option>American</option><option>British</option><option>Canadian</option><option>Australian</option><option>Indian</option>
+    </select>
+  </label>
+  <span class="offline" title="The window can only load its own files and talk to Ollama on this computer.">Offline · stays on this PC</span>
+</header>
+
+<div class="external" id="external" hidden>
+  <span id="externalMsg">Text from another app.</span>
+  <button id="pasteBack" class="primary">Paste back</button>
+  <button id="externalDismiss" class="ghost">Dismiss</button>
+</div>
+
+<main>
+  <section class="editorWrap">
+    <div class="editor">
+      <div id="backdrop" class="layer" aria-hidden="true"></div>
+      <textarea id="editor" class="layer" spellcheck="false" placeholder="Type or paste your writing here. Issues are underlined as you type."></textarea>
+    </div>
+    <footer class="foot">
+      <span id="counts">0 words</span>
+      <span class="spacer"></span>
+      <span class="hint" id="hotkeyHint"></span>
+    </footer>
+  </section>
+
+  <aside class="side">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabIssues" aria-selected="true">Issues <span class="badge" id="issueCount">0</span></button>
+      <button role="tab" id="tabAI" aria-selected="false">AI rewrite</button>
+      <button role="tab" id="tabWords" aria-selected="false">My words</button>
+    </div>
+
+    <div class="panel" id="panelIssues">
+      <div class="deep">
+        <button id="deepCheck" class="primary" title="Asks your local Ollama model to find grammar problems the rule checker misses.">Deep check with AI</button>
+        <button id="deepCancel" class="ghost" hidden>Stop</button>
+      </div>
+      <p class="note" id="deepModel"></p>
+      <p class="note warn" id="deepError" role="alert" hidden></p>
+      <div id="issues" class="issues"></div>
+    </div>
+
+    <div class="panel" id="panelAI" hidden>
+      <div class="setup" id="aiSetup" hidden>
+        <h2 id="setupTitle"></h2>
+        <ol id="setupSteps"></ol>
+        <button id="checkAgain" class="primary">Check again</button>
+        <p class="note" id="setupNote"></p>
+      </div>
+      <label class="field block" id="modelField">Model
+        <select id="model"></select>
+      </label>
+      <div class="actions" id="actions">
+        <button data-action="clarity">Improve clarity</button>
+        <button data-action="concise">Make concise</button>
+        <button data-action="formal">More formal</button>
+        <button data-action="friendly">More friendly</button>
+        <button data-action="grammar">Fix grammar only</button>
+      </div>
+      <p class="note" id="aiScope">Works on your selection, or the whole text if nothing is selected.</p>
+      <div class="result" id="result" hidden>
+        <div class="resultText" id="resultText"></div>
+        <div class="resultBtns">
+          <button id="resultReplace" class="primary">Replace</button>
+          <button id="resultCopy" class="ghost">Copy</button>
+          <button id="resultStop" class="ghost" hidden>Stop</button>
+        </div>
+      </div>
+      <p class="note warn" id="aiError" hidden></p>
+    </div>
+    <div class="panel" id="panelWords" hidden>
+      <p class="note">Words you added with "Add to dictionary". They are never marked as spelling mistakes.</p>
+      <p class="note" id="wordsEmpty">No words yet.</p>
+      <ul class="words" id="wordList"></ul>
+    </div>
+  </aside>
+</main>
+<script src="renderer.js"></script>
+</body>
+</html>

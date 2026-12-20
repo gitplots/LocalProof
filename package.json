@@ -1,0 +1,68 @@
+{
+  "name": "localproof",
+  "productName": "LocalProof",
+  "version": "0.2.1",
+  "description": "Offline grammar and spelling checker with local AI rewrites. Nothing leaves this computer.",
+  "author": "gitplots",
+  "license": "FSL-1.1-ALv2",
+  "homepage": "https://github.com/gitplots/LocalProof",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gitplots/LocalProof.git"
+  },
+  "main": "main.mjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "selftest": "electron . --selftest",
+    "dist": "electron-builder --win nsis",
+    "prepare": "husky"
+  },
+  "dependencies": {
+    "harper.js": "^3.2.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "husky": "9.1.7"
+  },
+  "build": {
+    "appId": "app.localproof.desktop",
+    "productName": "LocalProof",
+    "copyright": "Copyright (c) 2026 gitplots. FSL-1.1-ALv2.",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.mjs",
+      "preload.cjs",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "renderer/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LocalProof",
+      "artifactName": "LocalProof-Setup-${version}.exe",
+      "uninstallDisplayName": "LocalProof"
+    },
+    "extraFiles": [
+      "LICENSE",
+      "NOTICE",
+      "THIRD-PARTY-NOTICES.md"
+    ]
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "app-builder-lib": {
+      "semver": "^7.8.6"
+    }
+  }
+}

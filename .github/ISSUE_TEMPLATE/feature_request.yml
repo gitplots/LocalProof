@@ -1,0 +1,18 @@
+name: An idea
+description: Something LocalProof could do better or could add.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like LocalProof to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: When would it help you?
+      description: A short example of the writing or the moment where you would use it.
+  - type: markdown
+    attributes:
+      value: LocalProof keeps everything on your computer, so ideas that need an online service cannot be added.

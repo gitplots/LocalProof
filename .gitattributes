@@ -1,0 +1,10 @@
+# Keep Windows line endings out of the way: Git stores text with LF and checks it out as the
+# system prefers. Pictures and icons are never touched.
+* text=auto
+*.png binary
+*.ico binary
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Git runs the local check hooks with sh, which needs Unix line endings.
+.husky/* text eol=lf

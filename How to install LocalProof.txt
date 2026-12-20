@@ -1,0 +1,35 @@
+LocalProof: a free, private grammar and spelling checker
+=========================================================
+
+Everything runs on your own computer. Nothing you write is sent anywhere.
+
+INSTALL
+1. Double-click LocalProof-Setup-0.2.1.exe.
+2. Windows may say "Windows protected your PC". This appears because
+   LocalProof is a small free app without a paid publisher certificate.
+   Click "More info", then "Run anyway".
+3. Follow the steps. LocalProof gets a Desktop icon and a Start menu entry.
+
+USE
+- Type or paste text into LocalProof. Mistakes are underlined, and the
+  cards on the right offer one-click fixes.
+- In any other program, select some text and press Ctrl + Alt + G.
+  LocalProof checks it; click "Paste back" to put the fixed text back.
+- Closing the window keeps LocalProof running near the clock so
+  Ctrl + Alt + G keeps working. To quit, right-click its icon near the
+  clock and choose Quit. Tick "Start when I sign in" in that same menu
+  to have it ready every time you turn on your computer.
+
+OPTIONAL: AI CHECKING
+Spelling and grammar checking works straight away. The "Deep check with AI"
+button and the "AI rewrite" tab also need Ollama, a free program that runs
+AI models on your own computer:
+1. Install Ollama from https://ollama.com
+2. Open a terminal (search Start for "Terminal") and run:
+       ollama pull llama3
+   A larger model gives better results if your computer has the memory
+   (16 GB or more).
+3. Restart LocalProof. It picks the best model it finds.
+
+UNINSTALL
+Settings > Apps > Installed apps > LocalProof > Uninstall.

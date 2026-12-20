@@ -1,0 +1,15 @@
+# Downloaded packages: rebuilt with "npm install"
+node_modules/
+
+# Self-test and hotkey-test output: rewritten on every run
+tools/selftest.out
+tools/selftest.err
+tools/selftest.png
+tools/autotest.log
+tools/hotkey-sample.txt
+
+# Built installers
+dist/
+tools/installer-test.log
+tools/hotkey-test.log
+tools/autotest.log

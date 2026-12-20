@@ -1,0 +1,17 @@
+# Local checks before each push.
+# 1. Stop if a package LocalProof uses has a known high or critical security problem. It only
+#    reports; it never changes a package.
+# LocalProof has no "test" script, so no tests run here. (npm run selftest opens the app.)
+# Skip it once, in an emergency: git push --no-verify
+npm audit --audit-level=high
+
+# 2. Semgrep scans LocalProof's own code for security mistakes. It uses Semgrep's standard rules
+#    (p/default) with usage reporting off: "--config auto" only works with reporting on, and
+#    LocalProof does not send anything about itself anywhere. It downloads the rules, so it needs
+#    the internet. PYTHONUTF8 lets it print its report on Windows.
+if ! command -v semgrep >/dev/null 2>&1; then
+  echo "pre-push: semgrep is not installed. Install it (pip install semgrep)," >&2
+  echo "or skip the local checks once with: git push --no-verify" >&2
+  exit 1
+fi
+PYTHONUTF8=1 semgrep scan --config p/default --error --metrics=off --quiet

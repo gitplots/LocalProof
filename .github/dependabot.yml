@@ -1,0 +1,21 @@
+# Checks once a month for newer versions of the packages LocalProof uses and of the GitHub
+# action in checks.yml, and opens one pull request for each group. Security fixes come sooner,
+# through Dependabot security updates in the repository settings. A version must be at least 7 days
+# old before it is proposed, because a brand-new release can be broken or malicious.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7

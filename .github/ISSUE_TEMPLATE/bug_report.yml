@@ -1,0 +1,51 @@
+name: Something is not working
+description: LocalProof did something wrong, crashed or would not start.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Please do not paste private writing: a made-up sentence that shows the same problem is enough.
+        A security problem (for example, text leaving your computer)? Please report it privately instead, from the **Security** tab.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: A sentence that shows it
+      description: If it is about a suggestion, paste a short made-up sentence that gets the wrong suggestion.
+  - type: input
+    id: version
+    attributes:
+      label: LocalProof version
+      description: Settings > Apps > Installed apps shows it under LocalProof.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11"
+  - type: dropdown
+    id: ai
+    attributes:
+      label: Was it the AI part?
+      options:
+        - "No, the instant spelling and grammar checks"
+        - "Yes, Deep check with AI"
+        - "Yes, the AI rewrite tab"
+        - "Ctrl + Alt + G in another app"
+        - "Installing or uninstalling"
+        - "Not sure"
+  - type: input
+    id: model
+    attributes:
+      label: AI model (if it was the AI part)
+      description: Shown under the Deep check with AI button.
+      placeholder: "qwen3-coder:30b"
