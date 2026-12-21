@@ -13,3 +13,6 @@ dist/
 tools/installer-test.log
 tools/hotkey-test.log
 tools/autotest.log
+
+# Notes for Claude Code on this PC only: never part of the repository
+CLAUDE.md
