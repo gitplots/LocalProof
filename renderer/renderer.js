@@ -76,6 +76,12 @@ function renderIssues(lints) {
     const dis = document.createElement('button'); dis.className = 'link'; dis.textContent = 'Dismiss';
     dis.addEventListener('click', e => { e.stopPropagation(); state.dismissed.add(dismissKey(l)); render(); });
     more.append(dis);
+    if (l.source === 'harper' && l.rule && l.kind !== 'Spelling') {
+      const ig = document.createElement('button'); ig.className = 'link ignoreRule'; ig.textContent = 'Ignore this rule';
+      ig.title = 'Stop showing this kind of suggestion. You can turn it back on in Settings.';
+      ig.addEventListener('click', async e => { e.stopPropagation(); renderRules(await api.ignoreRule(l.rule)); scheduleLint(0); });
+      more.append(ig);
+    }
     if (l.kind === 'Spelling' && l.source === 'harper') {
       const add = document.createElement('button'); add.className = 'link'; add.textContent = 'Add to dictionary';
       add.addEventListener('click', async e => { e.stopPropagation(); renderWords(await api.addWord(l.problem)); scheduleLint(0); });
@@ -529,6 +535,21 @@ async function renderWords(words) {
 
 // ---------- settings + startup ----------
 // ---------- settings ----------
+// "VeryUnique" -> "Very unique"
+const ruleLabel = r => { const t = r.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+// The list in Settings of suggestions that were switched off with "Ignore this rule".
+function renderRules(rules) {
+  const list = $('#ruleList'); list.textContent = '';
+  $('#rulesEmpty').hidden = rules.length > 0;
+  for (const r of [...rules].sort((a, b) => a.localeCompare(b))) {
+    const li = document.createElement('li');
+    const span = document.createElement('span'); span.textContent = ruleLabel(r);
+    const b = document.createElement('button'); b.className = 'link'; b.textContent = 'Turn back on';
+    b.setAttribute('aria-label', `Turn the ${ruleLabel(r)} suggestion back on`);
+    b.addEventListener('click', async () => { renderRules(await api.restoreRule(r)); scheduleLint(0); });
+    li.append(span, b); list.append(li);
+  }
+}
 // Puts the saved settings on the screen: the Settings panel, the top bar and the editor.
 function applySettings(s) {
   state.settings = s;
@@ -537,6 +558,7 @@ function applySettings(s) {
   $('#setHotkey').checked = s.hotkeyOn; $('#setKeepText').checked = s.keepText;
   $('#setLoginRow').hidden = !s.loginAvailable; $('#setLogin').checked = s.startAtLogin;
   $('#setHotkeyName').textContent = s.hotkey; $('#setVersion').textContent = s.version;
+  renderRules(s.ignoredRules);
   document.documentElement.dataset.size = s.textSize;
   const hint = $('#hotkeyHint');
   hint.classList.toggle('warn', s.hotkeyOn && !s.hotkeyOk);

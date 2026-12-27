@@ -2,6 +2,9 @@
 
 ## 0.3.0
 
+- **Ignore this rule** on grammar and style suggestions switches that kind of suggestion off for
+  good. Settings lists the ones you turned off, each with **Turn back on**. Spelling is never
+  switched off this way.
 - **Settings** button at the top of the window: kind of English, light or dark theme, text size,
   the Ctrl + Alt + G hotkey on or off, keeping your text for next time on or off (off also
   deletes the saved text), starting LocalProof when you sign in, and a button that opens the

@@ -24,6 +24,7 @@ LocalProof runs on Windows 10 and 11 (64-bit).
 - **AI rewrite** (optional). Improve clarity, make it concise, more formal, more friendly, or fix grammar only.
 - **Five kinds of English.** American, British, Canadian, Australian and Indian.
 - **Keeps your text.** What you type is saved as you go and is there next time you open LocalProof.
+- **Ignore this rule.** Any grammar or style suggestion has an **Ignore this rule** link that stops that kind of suggestion for good. Settings lists the ones you turned off, each with **Turn back on**.
 - **Settings.** The **Settings** button at the top has the kind of English, light or dark theme, text size, the Ctrl + Alt + G hotkey on or off, whether your text is kept for next time, and starting LocalProof when you sign in.
 - **Check for updates.** A button at the bottom of the window asks GitHub whether a newer version exists and tells you. It never downloads or installs anything by itself.
 - **Stays ready.** Closing the window keeps LocalProof running near the clock, so Ctrl + Alt + G keeps working. Right-click its icon there to quit, or to tick **Start when I sign in**.

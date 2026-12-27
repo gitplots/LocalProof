@@ -28,8 +28,8 @@ const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const DIALECTS = ['American', 'British', 'Canadian', 'Australian', 'Indian'];
 const THEMES = ['System', 'Light', 'Dark'];
 const TEXT_SIZES = ['Small', 'Normal', 'Large'];
-const defaults = { model: '', dialect: 'American', theme: 'System', textSize: 'Normal', hotkeyOn: true, keepText: true, dictionary: [] };
-let settings = { ...defaults, dictionary: [] };
+const defaults = { model: '', dialect: 'American', theme: 'System', textSize: 'Normal', hotkeyOn: true, keepText: true, dictionary: [], ignoredRules: [] };
+let settings = { ...defaults, dictionary: [], ignoredRules: [] };
 // Keep only values of the right kind, so a damaged or hand-edited file cannot stop the checker.
 function cleanSettings(s) {
   s = s && typeof s === 'object' ? s : {};
@@ -41,6 +41,8 @@ function cleanSettings(s) {
     hotkeyOn: s.hotkeyOn !== false,   // on unless it was switched off
     keepText: s.keepText !== false,   // on unless it was switched off
     dictionary: [...new Set((Array.isArray(s.dictionary) ? s.dictionary : []).filter(w => typeof w === 'string').map(w => w.trim().slice(0, 100)).filter(Boolean))],
+    // Names of grammar rules that were switched off with "Ignore this rule".
+    ignoredRules: [...new Set((Array.isArray(s.ignoredRules) ? s.ignoredRules : []).filter(r => typeof r === 'string' && /^[A-Za-z0-9]{1,80}$/.test(r) && r !== 'SpellCheck'))].slice(0, 1000),
   };
 }
 function loadSettings() {
@@ -69,15 +71,39 @@ async function initLinter() {
   linter = new harper.LocalLinter({ binary: binaryInlined, dialect: harper.Dialect[settings.dialect] ?? harper.Dialect.American });
   await linter.setup();
   if (settings.dictionary.length) await linter.importWords(settings.dictionary);
+  ruleNames = new Set(Object.keys(await linter.getDefaultLintConfig()));
+  await applyRules();
+}
+// Every rule the checker knows. Rules in settings.ignoredRules are switched off; the rest keep
+// the checker's own default.
+let ruleNames = new Set();
+async function applyRules() {
+  const config = { ...(await linter.getDefaultLintConfig()) };
+  for (const r of settings.ignoredRules) if (r in config) config[r] = false;
+  await linter.setLintConfig(config);
+}
+async function setRuleIgnored(rule, ignored) {
+  if (!linter) await initLinter();
+  // Only a real rule name is accepted, and spelling is never switched off this way.
+  if (typeof rule !== 'string' || !ruleNames.has(rule) || rule === 'SpellCheck') return settings.ignoredRules;
+  const has = settings.ignoredRules.includes(rule);
+  if (ignored === has) return settings.ignoredRules;
+  settings.ignoredRules = ignored ? [...settings.ignoredRules, rule] : settings.ignoredRules.filter(r => r !== rule);
+  saveSettings();
+  await applyRules();
+  return settings.ignoredRules;
 }
 const KIND = { [harper.SuggestionKind.Replace]: 'replace', [harper.SuggestionKind.Remove]: 'remove', [harper.SuggestionKind.InsertAfter]: 'insertAfter' };
 async function lintText(text) {
   if (!linter) await initLinter();
-  const lints = await linter.lint(text);
-  return lints.map(l => {
+  // Grouped by rule, so each issue knows which rule found it ("Ignore this rule" needs that).
+  const byRule = await linter.organizedLints(text);
+  const lints = Object.entries(byRule).flatMap(([rule, list]) => list.map(l => ({ rule, l })));
+  lints.sort((a, b) => a.l.span().start - b.l.span().start);
+  return lints.map(({ rule, l }) => {
     const s = l.span();
     return {
-      start: s.start, end: s.end, problem: l.get_problem_text(), kind: l.lint_kind(), label: l.lint_kind_pretty(),
+      rule, start: s.start, end: s.end, problem: l.get_problem_text(), kind: l.lint_kind(), label: l.lint_kind_pretty(),
       message: l.message(), source: 'harper',
       suggestions: l.suggestions().slice(0, 5).map(x => ({ kind: KIND[x.kind()] ?? 'replace', text: x.get_replacement_text() })),
     };
@@ -423,6 +449,8 @@ ipcMain.handle('settings-set', async (_e, patch) => {
 ipcMain.handle('login-set', (_e, on) => setStartAtLogin(on === true));
 // Opens the folder that holds settings.json and draft.txt; the window cannot choose the folder.
 ipcMain.handle('data-folder-open', async () => (await shell.openPath(app.getPath('userData'))) === '');
+ipcMain.handle('rule-ignore', (_e, rule) => setRuleIgnored(rule, true));
+ipcMain.handle('rule-restore', (_e, rule) => setRuleIgnored(rule, false));
 ipcMain.handle('dictionary-add', async (_e, word) => {
   word = typeof word === 'string' ? word.trim().slice(0, 100) : '';
   if (!word || settings.dictionary.includes(word)) return settings.dictionary;
@@ -572,6 +600,34 @@ async function runSelfTest() {
   } catch (e) { console.error('SELFTEST failed', e); process.exitCode = 1; }
   quitting = true; app.exit(process.exitCode || 0); // app.quit() would always exit with 0
 }
+// "Ignore this rule": the card's button switches the rule off, it stays off, and Settings turns it back on.
+async function selfTestRules(js, check) {
+  const setText = t => js(`(() => { const ta = document.querySelector('#editor'); ta.focus(); ta.select(); document.execCommand('insertText', false, ${JSON.stringify(t)}); })()`);
+  const rulesShown = () => js(`window.__state().harper.map(l => l[0] + ':' + l[1])`);
+  const before = await js(`document.querySelector('#editor').value`);
+  await setText('This idea is very unique. That plan is very unique too. Thiss is misspelled.'); await sleep(1500);
+  const lints = await lintText('This idea is very unique. That plan is very unique too. Thiss is misspelled.');
+  check('rule-names-known', lints.length >= 3 && lints.every(l => ruleNames.has(l.rule)) && lints.every((l, i) => i === 0 || lints[i - 1].start <= l.start), lints.map(l => l.rule).join(','));
+  const cardsBefore = await js(`document.querySelectorAll('#issues .card').length`);
+  check('rule-button-not-on-spelling', await js(`[...document.querySelectorAll('#issues .card')].every(c => c.classList.contains('spelling') === !c.querySelector('.ignoreRule'))`));
+  await js(`document.querySelector('#issues .card .ignoreRule').click()`); await sleep(1500);
+  const cardsAfter = await js(`document.querySelectorAll('#issues .card').length`);
+  check('rule-ignored-hides-all-of-its-kind', settings.ignoredRules.length === 1 && cardsBefore - cardsAfter === 2, `${cardsBefore} -> ${cardsAfter} ${settings.ignoredRules}`);
+  const rule = settings.ignoredRules[0];
+  check('rule-ignored-saved', JSON.parse(fs.readFileSync(settingsPath(), 'utf8')).ignoredRules.includes(rule));
+  // a fresh checker (as after a restart) still has it off
+  linter = null;
+  check('rule-ignored-after-restart', !(await lintText('This idea is very unique.')).some(l => l.rule === rule));
+  check('rule-spelling-still-checked', (await lintText('Thiss is misspelled.')).some(l => l.kind === 'Spelling'));
+  await js(`api.ignoreRule('SpellCheck')`); await js(`api.ignoreRule('NotARule')`); await js(`api.ignoreRule({ evil: 1 })`);
+  check('rule-only-real-rules', settings.ignoredRules.length === 1);
+  await js(`document.querySelector('#settingsOpen').click()`); await sleep(300);
+  check('rule-listed-in-settings', await js(`document.querySelectorAll('#ruleList li').length === 1 && document.querySelector('#rulesEmpty').hidden`));
+  await js(`document.querySelector('#ruleList li button').click()`); await sleep(1500);
+  check('rule-turned-back-on', settings.ignoredRules.length === 0 && (await js(`document.querySelectorAll('#issues .card').length`)) === cardsBefore && (await js(`document.querySelectorAll('#ruleList li').length === 0 && !document.querySelector('#rulesEmpty').hidden`)));
+  await js(`document.querySelector('#settingsClose').click()`);
+  await setText(before); await sleep(800);
+}
 // The Settings panel, through the window's own buttons and calls.
 async function selfTestSettings(js, check) {
   await js(`document.querySelector('#settingsOpen').click()`);
@@ -656,8 +712,10 @@ async function selfTestExtra() {
       check('update-live', /up to date|is available|no released version/i.test(shown), JSON.stringify(shown));
     }
   }
-  check('settings-cleaned', JSON.stringify(cleanSettings({ dialect: 'Klingon', dictionary: 'oops', model: 5, theme: 'Neon', textSize: 99, hotkeyOn: 'no', keepText: 0 })) === JSON.stringify({ model: '', dialect: 'American', theme: 'System', textSize: 'Normal', hotkeyOn: true, keepText: true, dictionary: [] }));
+  check('settings-cleaned', JSON.stringify(cleanSettings({ dialect: 'Klingon', dictionary: 'oops', model: 5, theme: 'Neon', textSize: 99, hotkeyOn: 'no', keepText: 0 })) === JSON.stringify({ model: '', dialect: 'American', theme: 'System', textSize: 'Normal', hotkeyOn: true, keepText: true, dictionary: [], ignoredRules: [] }));
+  check('rules-cleaned', JSON.stringify(cleanSettings({ ignoredRules: ['VeryUnique', 'VeryUnique', 'SpellCheck', 'bad name!', 7] }).ignoredRules) === '["VeryUnique"]');
   await selfTestSettings(js, check);
+  await selfTestRules(js, check);
   // dictionary add and remove, through the window's own calls
   await js(`api.addWord('Zorblat')`);
   const lintsWith = await lintText('Zorblat is here.');

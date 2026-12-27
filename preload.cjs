@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   checkUpdate: () => ipcRenderer.invoke('update-check'),
   openUpdatePage: () => ipcRenderer.invoke('update-open'),
   version: () => ipcRenderer.invoke('app-version'),
+  ignoreRule: rule => ipcRenderer.invoke('rule-ignore', rule),
+  restoreRule: rule => ipcRenderer.invoke('rule-restore', rule),
   setStartAtLogin: on => ipcRenderer.invoke('login-set', on),
   openDataFolder: () => ipcRenderer.invoke('data-folder-open'),
   onRewriteChunk: fn => ipcRenderer.on('rewrite-chunk', (_e, d) => fn(d)),
