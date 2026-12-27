@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+- **Open file**, **Save as**, **Copy all** and **Clear** buttons above the editor. Files are plain
+  text, up to 2 MB, and you pick them in the Windows file box. Ctrl + Z undoes Open and Clear.
 - **Ignore this rule** on grammar and style suggestions switches that kind of suggestion off for
   good. Settings lists the ones you turned off, each with **Turn back on**. Spelling is never
   switched off this way.

@@ -128,3 +128,8 @@ input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Text size setting: the editor and the layer that draws the underlines must always match */
 :root[data-size="Small"] .layer { font-size: 14px; }
 :root[data-size="Large"] .layer { font-size: 19px; }
+
+/* Open file, Save as, Copy all, Clear */
+.tools { display: flex; align-items: center; gap: 8px; padding: 0 0 10px; font-size: 12.5px; }
+.tools button.ghost { padding: 4px 10px; font-size: 12.5px; color: var(--ink); }
+.tools .hint { color: var(--muted); margin-left: 4px; }

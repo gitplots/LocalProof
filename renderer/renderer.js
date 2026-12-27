@@ -518,6 +518,46 @@ ta.addEventListener('input', () => {
 });
 window.addEventListener('beforeunload', () => { if (!state.external) api.setDraft(ta.value); });
 
+// ---------- Open file, Save as, Copy all, Clear ----------
+let toolTimer;
+function toolMsg(text, warn = false) {
+  const el = $('#toolMsg'); el.textContent = text; el.classList.toggle('warn', warn);
+  clearTimeout(toolTimer); toolTimer = setTimeout(() => { el.textContent = ''; }, 6000);
+}
+// Text borrowed from another app with the hotkey has to be pasted back or dismissed first.
+const busyWithExternal = () => { if (state.external) toolMsg('Finish with the text from the other app first.', true); return state.external; };
+// Replaces everything in the editor in a way Ctrl+Z can undo.
+function replaceAll(text) {
+  ta.focus(); ta.select();
+  if (text === '') document.execCommand('delete'); else document.execCommand('insertText', false, text);
+  ta.setSelectionRange(0, 0); ta.scrollTop = 0;
+}
+$('#fileOpen').addEventListener('click', async () => {
+  if (busyWithExternal()) return;
+  const r = await api.openFile();
+  if (r.canceled) return;
+  if (!r.ok) { toolMsg(r.error, true); return; }
+  const had = ta.value.trim();
+  replaceAll(r.text);
+  toolMsg(`Opened ${r.name}.${had ? ' Ctrl+Z brings back what was here.' : ''}`);
+});
+$('#fileSave').addEventListener('click', async () => {
+  if (!ta.value) { toolMsg('There is nothing to save yet.'); return; }
+  const r = await api.saveFile(ta.value);
+  if (r.canceled) return;
+  toolMsg(r.ok ? `Saved as ${r.name}.` : r.error, !r.ok);
+});
+$('#copyAll').addEventListener('click', async () => {
+  if (!ta.value) { toolMsg('There is nothing to copy yet.'); return; }
+  toolMsg((await api.copyText(ta.value)) ? 'Copied. Paste it wherever you need it.' : 'LocalProof could not copy the text.');
+});
+$('#clearAll').addEventListener('click', () => {
+  if (busyWithExternal()) return;
+  if (!ta.value) { toolMsg('There is nothing to clear.'); return; }
+  replaceAll('');
+  toolMsg('Cleared. Press Ctrl+Z to bring it back.');
+});
+
 // ---------- my words: the personal dictionary ----------
 async function renderWords(words) {
   words = words ?? (await api.getSettings()).dictionary;

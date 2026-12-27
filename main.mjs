@@ -1,6 +1,6 @@
 // LocalProof main process.
 // Everything runs on this machine: Harper (WASM) for instant checks, Ollama on 127.0.0.1 for AI rewrites.
-import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, session, Tray, Menu, nativeImage, shell, nativeTheme } from 'electron';
+import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, session, Tray, Menu, nativeImage, shell, nativeTheme, dialog } from 'electron';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -473,6 +473,50 @@ ipcMain.handle('draft-set', (_e, text) => {
   if (!settings.keepText) { try { fs.rmSync(draftPath(), { force: true }); } catch {} return false; }
   try { if (text) writeFileSafe(draftPath(), text); else fs.rmSync(draftPath(), { force: true }); return true; } catch { return false; }
 });
+// ---------- opening and saving text files, and copying ----------
+// The window never names a file: you pick it in the Windows file box, and only then is it read or written.
+const MAX_FILE = 2e6;
+const FILE_TYPES = [{ name: 'Text files', extensions: ['txt', 'md'] }, { name: 'All files', extensions: ['*'] }];
+function readTextFile(file) {
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile()) return { ok: false, error: 'That is not a file.' };
+    if (st.size > MAX_FILE) return { ok: false, error: 'That file is too big for LocalProof. The limit is 2 MB.' };
+    const buf = fs.readFileSync(file);
+    let text;
+    if (buf[0] === 0xff && buf[1] === 0xfe) text = buf.subarray(2).toString('utf16le'); // Notepad's "Unicode"
+    else if (buf.includes(0)) return { ok: false, error: 'That does not look like a text file. LocalProof opens plain text (.txt) files.' };
+    else text = buf.toString('utf8').replace(/^\uFEFF/, '');
+    return { ok: true, text: text.replace(/\r\n?/g, '\n'), name: path.basename(file) };
+  } catch { return { ok: false, error: 'LocalProof could not open that file.' }; }
+}
+function writeTextFile(file, text) {
+  try { writeFileSafe(file, text.replace(/\r?\n/g, '\r\n')); return { ok: true, name: path.basename(file) }; }
+  catch { return { ok: false, error: 'LocalProof could not save the file there.' }; }
+}
+// The self-test stands in for the file box by setting these.
+let testOpenPath = null, testSavePath = null;
+ipcMain.handle('file-open', async () => {
+  let file = testOpenPath;
+  if (!SELFTEST) {
+    const r = await dialog.showOpenDialog(win, { title: 'Open a text file', properties: ['openFile'], filters: FILE_TYPES });
+    file = r.canceled ? null : r.filePaths[0];
+  }
+  return file ? readTextFile(file) : { ok: false, canceled: true };
+});
+ipcMain.handle('file-save', async (_e, text) => {
+  if (typeof text !== 'string' || text.length > MAX_FILE) return { ok: false, error: 'There is too much text to save.' };
+  let file = testSavePath;
+  if (!SELFTEST) {
+    const r = await dialog.showSaveDialog(win, { title: 'Save your text', defaultPath: path.join(app.getPath('documents'), 'LocalProof.txt'), filters: FILE_TYPES });
+    file = r.canceled ? null : r.filePath;
+  }
+  return file ? writeTextFile(file, text) : { ok: false, canceled: true };
+});
+ipcMain.handle('copy-text', async (_e, text) => {
+  if (typeof text !== 'string' || text.length > MAX_FILE) return false;
+  try { await clipboard.writeText(text); return true; } catch { return false; }
+});
 // ---------- checking for a newer version ----------
 // The only time LocalProof contacts the internet, and only when the person clicks "Check for
 // updates". It asks GitHub for the newest release's version number. Nothing about the person or
@@ -600,6 +644,55 @@ async function runSelfTest() {
   } catch (e) { console.error('SELFTEST failed', e); process.exitCode = 1; }
   quitting = true; app.exit(process.exitCode || 0); // app.quit() would always exit with 0
 }
+// Open file, Save as, Copy all and Clear, through the window's own buttons.
+async function selfTestEditorButtons(js, check) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-files-'));
+  const click = id => js(`document.querySelector('#${id}').click()`);
+  const value = () => js(`document.querySelector('#editor').value`);
+  const msg = () => js(`document.querySelector('#toolMsg').textContent`);
+  const before = await value();
+  try {
+    // open: a normal file, Notepad's Unicode, a file with a byte-order mark
+    fs.writeFileSync(path.join(dir, 'in.txt'), 'First line.\r\nSecond line with a mistaek.\r\n');
+    testOpenPath = path.join(dir, 'in.txt'); await click('fileOpen'); await sleep(1200);
+    check('file-open', (await value()) === 'First line.\nSecond line with a mistaek.\n' && /in\.txt/.test(await msg()) && (await js(`document.querySelectorAll('#issues .card').length`)) >= 1, JSON.stringify(await msg()));
+    await js(`document.execCommand('undo')`); await sleep(300);
+    check('file-open-undo', (await value()) === before);
+    fs.writeFileSync(path.join(dir, 'u16.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Caf\u00e9 text', 'utf16le')]));
+    fs.writeFileSync(path.join(dir, 'bom.txt'), '\uFEFFWith a mark');
+    check('file-open-encodings', readTextFile(path.join(dir, 'u16.txt')).text === 'Caf\u00e9 text' && readTextFile(path.join(dir, 'bom.txt')).text === 'With a mark');
+    // refused: not text, too big, a folder, missing; the editor keeps its text
+    fs.writeFileSync(path.join(dir, 'pic.bin'), Buffer.from([1, 2, 0, 3]));
+    fs.writeFileSync(path.join(dir, 'big.txt'), Buffer.alloc(MAX_FILE + 1, 97));
+    testOpenPath = path.join(dir, 'pic.bin'); await click('fileOpen'); await sleep(500);
+    check('file-open-refuses-non-text', (await value()) === before && /text file/.test(await msg()), JSON.stringify(await msg()));
+    check('file-open-refuses-others', !readTextFile(path.join(dir, 'big.txt')).ok && !readTextFile(dir).ok && !readTextFile(path.join(dir, 'none.txt')).ok);
+    testOpenPath = null; await click('fileOpen'); await sleep(300);
+    check('file-open-cancel', (await value()) === before);
+    // save
+    testSavePath = path.join(dir, 'out.txt'); await click('fileSave'); await sleep(600);
+    check('file-save', fs.readFileSync(testSavePath, 'utf8') === before.replace(/\n/g, '\r\n') && /out\.txt/.test(await msg()), JSON.stringify(await msg()));
+    check('file-save-only-text', (await js(`api.saveFile({ path: 'C:/x' })`)).ok === false && (await js(`api.saveFile('x'.repeat(2000001))`)).ok === false);
+    // copy: only when the clipboard holds nothing but text, and what was there is put back
+    const items = await clipboard.read().catch(() => null);
+    if (items && items.every(i => (i.types || []).every(t => t.startsWith('text/')))) {
+      const had = await clipboard.readText();
+      await click('copyAll'); await sleep(300);
+      const got = await clipboard.readText();
+      if (had) await clipboard.writeText(had); else clipboard.clear();
+      check('copy-all', got.replace(/\r\n/g, '\n') === before && /Copied/.test(await msg()));
+    } else console.log('SELFTEST check copy-all SKIPPED (the clipboard holds something that is not text)');
+    // clear, and Ctrl+Z brings it back
+    await click('clearAll'); await sleep(400);
+    check('clear', (await value()) === '' && /Ctrl\+Z/.test(await msg()));
+    await js(`document.execCommand('undo')`); await sleep(400);
+    check('clear-undo', (await value()) === before);
+    await js(`(() => { const ta = document.querySelector('#editor'); ta.focus(); ta.select(); document.execCommand('delete'); })()`); await sleep(300);
+    await click('fileSave'); await click('copyAll'); await click('clearAll'); await sleep(300);
+    check('empty-editor-nothing-to-do', /nothing/i.test(await msg()) && !fs.existsSync(path.join(dir, 'out2.txt')));
+    await js(`(() => { const ta = document.querySelector('#editor'); ta.focus(); document.execCommand('insertText', false, ${JSON.stringify(before)}); })()`); await sleep(800);
+  } finally { testOpenPath = testSavePath = null; fs.rmSync(dir, { recursive: true, force: true }); }
+}
 // "Ignore this rule": the card's button switches the rule off, it stays off, and Settings turns it back on.
 async function selfTestRules(js, check) {
   const setText = t => js(`(() => { const ta = document.querySelector('#editor'); ta.focus(); ta.select(); document.execCommand('insertText', false, ${JSON.stringify(t)}); })()`);
@@ -716,6 +809,7 @@ async function selfTestExtra() {
   check('rules-cleaned', JSON.stringify(cleanSettings({ ignoredRules: ['VeryUnique', 'VeryUnique', 'SpellCheck', 'bad name!', 7] }).ignoredRules) === '["VeryUnique"]');
   await selfTestSettings(js, check);
   await selfTestRules(js, check);
+  await selfTestEditorButtons(js, check);
   // dictionary add and remove, through the window's own calls
   await js(`api.addWord('Zorblat')`);
   const lintsWith = await lintText('Zorblat is here.');

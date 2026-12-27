@@ -85,6 +85,13 @@
 
 <main>
   <section class="editorWrap">
+    <div class="tools">
+      <button id="fileOpen" class="ghost" title="Open a text file from this computer">Open file</button>
+      <button id="fileSave" class="ghost" title="Save your text as a file on this computer">Save as</button>
+      <button id="copyAll" class="ghost" title="Copy all of your text, ready to paste somewhere else">Copy all</button>
+      <button id="clearAll" class="ghost" title="Empty the editor. Ctrl+Z brings the text back.">Clear</button>
+      <span class="hint" id="toolMsg" role="status"></span>
+    </div>
     <div class="editor">
       <div id="backdrop" class="layer" aria-hidden="true"></div>
       <textarea id="editor" class="layer" spellcheck="false" placeholder="Type or paste your writing here. Issues are underlined as you type."></textarea>
