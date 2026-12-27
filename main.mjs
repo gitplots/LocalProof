@@ -299,7 +299,8 @@ function applyTheme() { nativeTheme.themeSource = { System: 'system', Light: 'li
 // Turns the hotkey on or off to match the setting. hotkeyOk is false only when it is wanted but
 // another program already has it.
 function applyHotkey() {
-  if (SELFTEST) return;
+  // The self-test leaves the real hotkey alone, except with --hotkey-live (which presses no keys).
+  if (SELFTEST && !process.argv.includes('--hotkey-live')) return;
   const keys = HOTKEY.replace('Control', 'Ctrl');
   globalShortcut.unregister(HOTKEY);
   if (!settings.hotkeyOn) { hotkeyOk = true; tray?.setToolTip(`LocalProof (${keys} is turned off in Settings)`); return; }
@@ -593,6 +594,33 @@ async function selfTestSettings(js, check) {
   await set('setHotkey', false); await sleep(200);
   check('settings-hotkey-off', settings.hotkeyOn === false && /turned off/.test(await js(`document.querySelector('#hotkeyHint').textContent`)));
   await set('setHotkey', true); await sleep(200);
+  // --hotkey-live: the switch really registers and releases the hotkey with Windows. No key is
+  // pressed. If another program (or another LocalProof) holds the keys, the warning must show.
+  if (process.argv.includes('--hotkey-live')) {
+    await set('setHotkey', false); await sleep(300);
+    check('hotkey-live-off', !globalShortcut.isRegistered(HOTKEY));
+    await set('setHotkey', true); await sleep(300);
+    const registered = globalShortcut.isRegistered(HOTKEY);
+    const hint = await js(`document.querySelector('#hotkeyHint').textContent`);
+    const note = await js(`document.querySelector('#setHotkeyNote').textContent`);
+    console.log(`SELFTEST hotkey-live registered ${registered}`);
+    check('hotkey-live-on', registered ? (hotkeyOk && /checks the selected text/.test(hint)) : (!hotkeyOk && /another program/.test(hint) && /Another program/.test(note)), JSON.stringify(hint));
+    await set('setHotkey', false); await sleep(300);
+    check('hotkey-live-released', !globalShortcut.isRegistered(HOTKEY));
+    await set('setHotkey', true); await sleep(200);
+  }
+  // --login-live (installed copies only): "Start when I sign in" really switches on and off again.
+  if (process.argv.includes('--login-live')) {
+    if (!app.isPackaged) console.log('SELFTEST check login-live SKIPPED (not an installed copy)');
+    else {
+      const was = startsAtLogin();
+      await js(`api.setStartAtLogin(true)`); const on = startsAtLogin();
+      await js(`api.setStartAtLogin(false)`); const off = startsAtLogin();
+      if (was) await js(`api.setStartAtLogin(true)`);
+      check('login-live', on === true && off === false, JSON.stringify({ on, off }));
+      check('login-row-shown', await js(`document.querySelector('#setLoginRow').hidden === false`));
+    }
+  }
   // the window cannot slip other keys or values into the settings file
   await js(`api.setSettings({ dictionary: ['hacked'], evil: 1, theme: 'Neon' })`);
   check('settings-only-known-keys', !('evil' in settings) && !settings.dictionary.includes('hacked') && settings.theme === 'System');

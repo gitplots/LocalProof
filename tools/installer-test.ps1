@@ -32,7 +32,7 @@ if ($key) { $k = Get-ItemProperty $key.PSPath; Write-Result "INSTALL Apps list e
 # 3. Self-test the installed copy (own settings folder, so it does not clash with your running LocalProof)
 $ud = Join-Path $env:TEMP 'lp-install-test-userdata'
 $out = Join-Path $env:TEMP 'lp-install-test-out.txt'
-$p = Start-Process $exe -ArgumentList '--selftest', '--deep', "--user-data-dir=$ud" -Wait -PassThru -RedirectStandardOutput $out
+$p = Start-Process $exe -ArgumentList '--selftest', '--deep', '--extra', '--login-live', "--user-data-dir=$ud" -Wait -PassThru -RedirectStandardOutput $out
 Write-Result "SELFTEST exit $($p.ExitCode)"
 Get-Content $out | Where-Object { $_ -like 'SELFTEST*' } | ForEach-Object { Write-Result $_ }
 
