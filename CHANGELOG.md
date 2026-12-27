@@ -2,6 +2,10 @@
 
 ## 0.3.0
 
+- **Settings** button at the top of the window: kind of English, light or dark theme, text size,
+  the Ctrl + Alt + G hotkey on or off, keeping your text for next time on or off (off also
+  deletes the saved text), starting LocalProof when you sign in, and a button that opens the
+  folder where LocalProof keeps its files.
 - **Check for updates** button at the bottom of the window, next to the version number. It asks
   GitHub for the newest version only when you click it, sends nothing about you or your writing,
   and never downloads or installs anything: a newer version is reported, with a button that

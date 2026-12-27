@@ -107,3 +107,24 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 /* Check for updates: the button sits in the footer; the answer uses the same bar as text from another app */
 .foot .link { white-space: nowrap; }
 .foot .link:disabled { text-decoration: none; cursor: default; }
+
+/* Settings panel */
+dialog#settings { width: min(560px, calc(100vw - 48px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); }
+dialog#settings[open] { display: flex; flex-direction: column; }
+dialog#settings::backdrop { background: rgba(0, 0, 0, .45); }
+.setHead { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.setHead h2 { margin: 0; font-size: 16px; }
+.setBody { padding: 4px 18px 14px; overflow-y: auto; }
+.setBody h3 { margin: 16px 0 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.setRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.setRow[hidden] { display: none; }
+.setRow > span { flex: 1; }
+.setRow small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.setRow small.warn { color: var(--spell); }
+.setRow input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.setRow select, .setRow button { flex: none; color: var(--ink); }
+input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Text size setting: the editor and the layer that draws the underlines must always match */
+:root[data-size="Small"] .layer { font-size: 14px; }
+:root[data-size="Large"] .layer { font-size: 19px; }

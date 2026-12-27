@@ -528,7 +528,42 @@ async function renderWords(words) {
 }
 
 // ---------- settings + startup ----------
-$('#dialect').addEventListener('change', async e => { await api.setSettings({ dialect: e.target.value }); scheduleLint(0); });
+// ---------- settings ----------
+// Puts the saved settings on the screen: the Settings panel, the top bar and the editor.
+function applySettings(s) {
+  state.settings = s;
+  $('#dialect').value = s.dialect; $('#setDialect').value = s.dialect;
+  $('#setTheme').value = s.theme; $('#setTextSize').value = s.textSize;
+  $('#setHotkey').checked = s.hotkeyOn; $('#setKeepText').checked = s.keepText;
+  $('#setLoginRow').hidden = !s.loginAvailable; $('#setLogin').checked = s.startAtLogin;
+  $('#setHotkeyName').textContent = s.hotkey; $('#setVersion').textContent = s.version;
+  document.documentElement.dataset.size = s.textSize;
+  const hint = $('#hotkeyHint');
+  hint.classList.toggle('warn', s.hotkeyOn && !s.hotkeyOk);
+  hint.textContent = !s.hotkeyOn ? `${s.hotkey} is turned off in Settings`
+    : s.hotkeyOk ? `${s.hotkey} checks the selected text in any app` : `${s.hotkey} is off: another program already uses it`;
+  $('#setHotkeyNote').textContent = s.hotkeyOn && !s.hotkeyOk ? 'Another program already uses these keys, so the hotkey is not working right now.'
+    : 'Select text in another program and press the keys to check it in LocalProof.';
+  $('#setHotkeyNote').classList.toggle('warn', s.hotkeyOn && !s.hotkeyOk);
+}
+async function changeSetting(patch) { applySettings(await api.setSettings(patch)); }
+async function changeDialect(value) { await changeSetting({ dialect: value }); scheduleLint(0); }
+$('#dialect').addEventListener('change', e => changeDialect(e.target.value));
+$('#setDialect').addEventListener('change', e => changeDialect(e.target.value));
+$('#setTheme').addEventListener('change', e => changeSetting({ theme: e.target.value }));
+$('#setTextSize').addEventListener('change', async e => { await changeSetting({ textSize: e.target.value }); render(); });
+$('#setHotkey').addEventListener('change', e => changeSetting({ hotkeyOn: e.target.checked }));
+$('#setKeepText').addEventListener('change', async e => {
+  await changeSetting({ keepText: e.target.checked });
+  if (e.target.checked && !state.external) api.setDraft(ta.value);
+});
+$('#setLogin').addEventListener('change', async e => { e.target.checked = await api.setStartAtLogin(e.target.checked); });
+$('#settingsOpen').addEventListener('click', async () => { applySettings(await api.getSettings()); $('#settings').showModal(); });
+$('#settingsClose').addEventListener('click', () => $('#settings').close());
+// a click on the dimmed area around the panel closes it
+$('#settings').addEventListener('click', e => { if (e.target === $('#settings')) $('#settings').close(); });
+$('#setUpdate').addEventListener('click', () => { $('#settings').close(); $('#updateCheck').click(); });
+$('#setFolder').addEventListener('click', () => api.openDataFolder());
 // ---------- check for updates: only when clicked, and it only reports ----------
 function showUpdate(msg, canOpen) {
   $('#updateMsg').textContent = msg; $('#updateOpen').hidden = !canOpen; $('#updateBar').hidden = false;
@@ -550,10 +585,7 @@ api.version().then(v => { $('#appVersion').textContent = `Version ${v}`; });
 
 (async function init() {
   const s = await api.getSettings();
-  $('#dialect').value = s.dialect; state.model = s.model;
-  $('#hotkeyHint').textContent = s.hotkeyOk ? `${s.hotkey} checks the selected text in any app`
-    : `${s.hotkey} is off: another program already uses it`;
-  if (!s.hotkeyOk) $('#hotkeyHint').classList.add('warn');
+  applySettings(s); state.model = s.model;
   // Bring back the text from last time (unless something was put in the editor already).
   const draft = await api.getDraft();
   if (draft && !ta.value) { ta.value = draft; state.prevText = ''; onTextChanged(); }

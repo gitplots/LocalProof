@@ -16,6 +16,7 @@
       <option>American</option><option>British</option><option>Canadian</option><option>Australian</option><option>Indian</option>
     </select>
   </label>
+  <button id="settingsOpen" class="ghost">Settings</button>
   <span class="offline" title="Your writing never leaves this computer. LocalProof contacts the internet only when you click Check for updates, and then it only asks GitHub for the newest version number.">Offline · stays on this PC</span>
 </header>
 
@@ -30,6 +31,53 @@
   <button id="updateOpen" class="primary" hidden>Open the download page</button>
   <button id="updateDismiss" class="ghost">Dismiss</button>
 </div>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <div class="setHead">
+    <h2 id="settingsTitle">Settings</h2>
+    <button id="settingsClose" class="ghost">Close</button>
+  </div>
+  <div class="setBody">
+    <h3>Writing</h3>
+    <label class="setRow" for="setDialect"><span>Kind of English<small>Which spellings count as correct, for example color or colour.</small></span>
+      <select id="setDialect">
+        <option>American</option><option>British</option><option>Canadian</option><option>Australian</option><option>Indian</option>
+      </select>
+    </label>
+    <label class="setRow" for="setKeepText"><span>Keep my text for next time<small>Saves what is in the editor on this computer, so it is there when you open LocalProof again. Turning this off also deletes the saved text.</small></span>
+      <input type="checkbox" id="setKeepText">
+    </label>
+
+    <h3>Look</h3>
+    <label class="setRow" for="setTheme"><span>Theme<small>Light or dark colors. "Same as Windows" follows your Windows setting.</small></span>
+      <select id="setTheme">
+        <option value="System">Same as Windows</option><option value="Light">Light</option><option value="Dark">Dark</option>
+      </select>
+    </label>
+    <label class="setRow" for="setTextSize"><span>Text size<small>How big your writing looks in the editor.</small></span>
+      <select id="setTextSize">
+        <option>Small</option><option>Normal</option><option>Large</option>
+      </select>
+    </label>
+
+    <h3>Working with other apps</h3>
+    <label class="setRow" for="setHotkey"><span><span id="setHotkeyName">Ctrl+Alt+G</span> checks selected text in any app<small id="setHotkeyNote">Select text in another program and press the keys to check it in LocalProof.</small></span>
+      <input type="checkbox" id="setHotkey">
+    </label>
+    <label class="setRow" for="setLogin" id="setLoginRow"><span>Start LocalProof when I sign in<small>It starts quietly near the clock, so the hotkey is always ready.</small></span>
+      <input type="checkbox" id="setLogin">
+    </label>
+
+    <h3>About</h3>
+    <div class="setRow"><span>LocalProof <span id="setVersion"></span><small>Checking asks GitHub for the newest version number. Nothing about you or your writing is sent.</small></span>
+      <button id="setUpdate" class="ghost">Check for updates</button>
+    </div>
+    <div class="setRow"><span>Where LocalProof keeps its files<small>Your settings, your words and your saved text, all on this computer.</small></span>
+      <button id="setFolder" class="ghost">Open the folder</button>
+    </div>
+    <p class="note">The AI model is chosen in the AI rewrite tab. Changes here are saved straight away.</p>
+  </div>
+</dialog>
 
 <main>
   <section class="editorWrap">

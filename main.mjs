@@ -1,6 +1,6 @@
 // LocalProof main process.
 // Everything runs on this machine: Harper (WASM) for instant checks, Ollama on 127.0.0.1 for AI rewrites.
-import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, session, Tray, Menu, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, session, Tray, Menu, nativeImage, shell, nativeTheme } from 'electron';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -26,7 +26,9 @@ let hotkeyOk = true; // false when another program already uses the hotkey
 // ---------- settings ----------
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const DIALECTS = ['American', 'British', 'Canadian', 'Australian', 'Indian'];
-const defaults = { model: '', dialect: 'American', dictionary: [] };
+const THEMES = ['System', 'Light', 'Dark'];
+const TEXT_SIZES = ['Small', 'Normal', 'Large'];
+const defaults = { model: '', dialect: 'American', theme: 'System', textSize: 'Normal', hotkeyOn: true, keepText: true, dictionary: [] };
 let settings = { ...defaults, dictionary: [] };
 // Keep only values of the right kind, so a damaged or hand-edited file cannot stop the checker.
 function cleanSettings(s) {
@@ -34,6 +36,10 @@ function cleanSettings(s) {
   return {
     model: typeof s.model === 'string' ? s.model.slice(0, 200) : '',
     dialect: DIALECTS.includes(s.dialect) ? s.dialect : 'American',
+    theme: THEMES.includes(s.theme) ? s.theme : 'System',
+    textSize: TEXT_SIZES.includes(s.textSize) ? s.textSize : 'Normal',
+    hotkeyOn: s.hotkeyOn !== false,   // on unless it was switched off
+    keepText: s.keepText !== false,   // on unless it was switched off
     dictionary: [...new Set((Array.isArray(s.dictionary) ? s.dictionary : []).filter(w => typeof w === 'string').map(w => w.trim().slice(0, 100)).filter(Boolean))],
   };
 }
@@ -265,20 +271,41 @@ function createTray() {
     const icon = nativeImage.createFromPath(path.join(__dirname, 'renderer', 'icon.png'));
     if (icon.isEmpty()) return;
     tray = new Tray(icon.resize({ width: 16, height: 16 }));
-    tray.setToolTip(`LocalProof (${HOTKEY.replace('Control', 'Ctrl')} checks the selection in any app)`);
-    // Installed copies manage "start at sign-in" here; the copy run from the project folder uses tools\add-to-startup.ps1.
-    const login = { args: ['--hidden'] };
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Open LocalProof', click: showWindow },
-      ...(app.isPackaged ? [{
-        label: 'Start when I sign in', type: 'checkbox', checked: app.getLoginItemSettings(login).openAtLogin,
-        click: item => app.setLoginItemSettings({ ...login, openAtLogin: item.checked }),
-      }] : []),
-      { type: 'separator' },
-      { label: 'Quit', click: () => { quitting = true; app.quit(); } },
-    ]));
+    buildTrayMenu();
     tray.on('click', showWindow);
   } catch (e) { console.error('tray', e); }
+}
+// Installed copies manage "start at sign-in" here and in Settings; the copy run from the project
+// folder uses tools\add-to-startup.ps1.
+const LOGIN = { args: ['--hidden'] };
+const startsAtLogin = () => app.isPackaged && app.getLoginItemSettings(LOGIN).openAtLogin;
+function setStartAtLogin(on) {
+  if (!app.isPackaged) return false;
+  app.setLoginItemSettings({ ...LOGIN, openAtLogin: !!on });
+  buildTrayMenu();
+  return startsAtLogin();
+}
+function buildTrayMenu() {
+  if (!tray) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open LocalProof', click: showWindow },
+    ...(app.isPackaged ? [{ label: 'Start when I sign in', type: 'checkbox', checked: startsAtLogin(), click: item => setStartAtLogin(item.checked) }] : []),
+    { type: 'separator' },
+    { label: 'Quit', click: () => { quitting = true; app.quit(); } },
+  ]));
+}
+// ---------- settings that change how the app behaves ----------
+function applyTheme() { nativeTheme.themeSource = { System: 'system', Light: 'light', Dark: 'dark' }[settings.theme] || 'system'; }
+// Turns the hotkey on or off to match the setting. hotkeyOk is false only when it is wanted but
+// another program already has it.
+function applyHotkey() {
+  if (SELFTEST) return;
+  const keys = HOTKEY.replace('Control', 'Ctrl');
+  globalShortcut.unregister(HOTKEY);
+  if (!settings.hotkeyOn) { hotkeyOk = true; tray?.setToolTip(`LocalProof (${keys} is turned off in Settings)`); return; }
+  hotkeyOk = globalShortcut.register(HOTKEY, captureSelection);
+  if (!hotkeyOk) console.error('Could not register hotkey', HOTKEY);
+  tray?.setToolTip(hotkeyOk ? `LocalProof (${keys} checks the selection in any app)` : `LocalProof (${keys} is used by another program, so it is off)`);
 }
 function showWindow() { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
 
@@ -374,16 +401,27 @@ ipcMain.handle('models', () => listModels());
 ipcMain.handle('rewrite', (e, req) => rewrite(e, req));
 ipcMain.handle('deep-check', (e, req) => deepCheck(e, req));
 ipcMain.handle('rewrite-cancel', (_e, id) => { running.get(id)?.abort(); });
-ipcMain.handle('settings-get', () => ({ ...settings, hotkey: HOTKEY.replace('Control', 'Ctrl'), hotkeyOk }));
+// What the window is told: the saved settings plus a few facts it cannot know by itself.
+const publicSettings = () => ({ ...settings, hotkey: HOTKEY.replace('Control', 'Ctrl'), hotkeyOk, version: app.getVersion(), loginAvailable: app.isPackaged, startAtLogin: startsAtLogin() });
+ipcMain.handle('settings-get', () => publicSettings());
 ipcMain.handle('settings-set', async (_e, patch) => {
-  // The window may change only the model and the kind of English; the dictionary has its own calls.
+  // The window may change only these; the dictionary has its own calls. A wrong value falls
+  // back to the default in cleanSettings, and any other key is ignored.
   patch = patch && typeof patch === 'object' ? patch : {};
-  const next = cleanSettings({ ...settings, ...('model' in patch ? { model: patch.model } : {}), ...('dialect' in patch ? { dialect: patch.dialect } : {}) });
-  const dialectChanged = next.dialect !== settings.dialect;
-  settings = next; saveSettings();
-  if (dialectChanged && linter) await linter.setDialect(harper.Dialect[settings.dialect] ?? harper.Dialect.American);
-  return settings;
+  const allowed = {};
+  for (const k of ['model', 'dialect', 'theme', 'textSize', 'hotkeyOn', 'keepText']) if (k in patch) allowed[k] = patch[k];
+  const before = settings;
+  settings = cleanSettings({ ...settings, ...allowed }); saveSettings();
+  if (settings.dialect !== before.dialect && linter) await linter.setDialect(harper.Dialect[settings.dialect] ?? harper.Dialect.American);
+  if (settings.theme !== before.theme) applyTheme();
+  if (settings.hotkeyOn !== before.hotkeyOn) applyHotkey();
+  // Switching "keep my text" off also removes the text that was already saved.
+  if (!settings.keepText && before.keepText) { try { fs.rmSync(draftPath(), { force: true }); } catch {} }
+  return publicSettings();
 });
+ipcMain.handle('login-set', (_e, on) => setStartAtLogin(on === true));
+// Opens the folder that holds settings.json and draft.txt; the window cannot choose the folder.
+ipcMain.handle('data-folder-open', async () => (await shell.openPath(app.getPath('userData'))) === '');
 ipcMain.handle('dictionary-add', async (_e, word) => {
   word = typeof word === 'string' ? word.trim().slice(0, 100) : '';
   if (!word || settings.dictionary.includes(word)) return settings.dictionary;
@@ -400,9 +438,10 @@ ipcMain.handle('dictionary-remove', async (_e, word) => {
 });
 // The text in the editor is kept in a file next to the settings, so quitting or restarting never loses it.
 const draftPath = () => path.join(app.getPath('userData'), 'draft.txt');
-ipcMain.handle('draft-get', () => { try { return fs.readFileSync(draftPath(), 'utf8'); } catch { return ''; } });
+ipcMain.handle('draft-get', () => { if (!settings.keepText) return ''; try { return fs.readFileSync(draftPath(), 'utf8'); } catch { return ''; } });
 ipcMain.handle('draft-set', (_e, text) => {
   if (typeof text !== 'string' || text.length > 2e6) return false;
+  if (!settings.keepText) { try { fs.rmSync(draftPath(), { force: true }); } catch {} return false; }
   try { if (text) writeFileSafe(draftPath(), text); else fs.rmSync(draftPath(), { force: true }); return true; } catch { return false; }
 });
 // ---------- checking for a newer version ----------
@@ -468,6 +507,7 @@ if (!app.requestSingleInstanceLock()) {
 app.on('second-instance', (_e, argv) => { if (win && !argv.includes('--selftest')) showWindow(); });
 app.whenReady().then(async () => {
   loadSettings();
+  applyTheme();
   // No menu at all: Electron's default one would let Ctrl+R reload the window (erasing the text)
   // and Ctrl+Shift+I open developer tools. Copy, paste and undo still work in the editor.
   Menu.setApplicationMenu(null);
@@ -485,11 +525,7 @@ app.whenReady().then(async () => {
   if (!SELFTEST) {
     createTray();
     startKeyHelper();
-    hotkeyOk = globalShortcut.register(HOTKEY, captureSelection);
-    if (!hotkeyOk) {
-      console.error('Could not register hotkey', HOTKEY);
-      tray?.setToolTip(`LocalProof (${HOTKEY.replace('Control', 'Ctrl')} is used by another program, so it is off)`);
-    }
+    applyHotkey();
   } else {
     runSelfTest();
   }
@@ -528,11 +564,42 @@ async function runSelfTest() {
     if (process.argv.includes('--extra')) await selfTestExtra();
     // LOCALPROOF_SHOT_TAB=AI or Words takes the screenshot with that tab open.
     if (/^(AI|Words)$/.test(process.env.LOCALPROOF_SHOT_TAB || '')) { await win.webContents.executeJavaScript(`document.querySelector('#tab${process.env.LOCALPROOF_SHOT_TAB}').click()`); await sleep(500); }
+    if (process.env.LOCALPROOF_SHOT_TAB === 'Settings') { await win.webContents.executeJavaScript(`document.querySelector('#settingsOpen').click()`); await sleep(500); }
     const img = await win.webContents.capturePage();
     fs.writeFileSync(out, img.toPNG());
     console.log('SELFTEST screenshot', out);
   } catch (e) { console.error('SELFTEST failed', e); process.exitCode = 1; }
   quitting = true; app.exit(process.exitCode || 0); // app.quit() would always exit with 0
+}
+// The Settings panel, through the window's own buttons and calls.
+async function selfTestSettings(js, check) {
+  await js(`document.querySelector('#settingsOpen').click()`);
+  check('settings-panel-opens', await js(`document.querySelector('#settings').open === true`));
+  const set = (id, value) => js(`(() => { const e = document.querySelector('#${id}'); if (e.type === 'checkbox') e.checked = ${JSON.stringify(value)}; else e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change')); })()`);
+  await set('setTheme', 'Dark'); await sleep(200);
+  check('settings-theme', nativeTheme.themeSource === 'dark' && settings.theme === 'Dark', nativeTheme.themeSource);
+  await set('setTheme', 'System'); await sleep(200);
+  await set('setTextSize', 'Large'); await sleep(200);
+  check('settings-text-size', settings.textSize === 'Large' && (await js(`getComputedStyle(document.querySelector('#editor')).fontSize === getComputedStyle(document.querySelector('#backdrop')).fontSize && parseFloat(getComputedStyle(document.querySelector('#editor')).fontSize) > 16`)));
+  await set('setTextSize', 'Normal'); await sleep(200);
+  await set('setDialect', 'British'); await sleep(300);
+  check('settings-english', settings.dialect === 'British' && (await js(`document.querySelector('#dialect').value`)) === 'British');
+  await set('setDialect', 'American'); await sleep(300);
+  // keep my text: off removes the saved text and refuses to save more
+  await js(`api.setDraft('Text to forget.')`);
+  await set('setKeepText', false); await sleep(300);
+  check('settings-keep-text-off', !fs.existsSync(draftPath()) && (await js(`api.setDraft('more')`)) === false && (await js(`api.getDraft()`)) === '');
+  await set('setKeepText', true); await sleep(200);
+  await set('setHotkey', false); await sleep(200);
+  check('settings-hotkey-off', settings.hotkeyOn === false && /turned off/.test(await js(`document.querySelector('#hotkeyHint').textContent`)));
+  await set('setHotkey', true); await sleep(200);
+  // the window cannot slip other keys or values into the settings file
+  await js(`api.setSettings({ dictionary: ['hacked'], evil: 1, theme: 'Neon' })`);
+  check('settings-only-known-keys', !('evil' in settings) && !settings.dictionary.includes('hacked') && settings.theme === 'System');
+  const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+  check('settings-saved', saved.theme === 'System' && saved.textSize === 'Normal' && saved.hotkeyOn === true && saved.keepText === true);
+  await js(`document.querySelector('#settingsClose').click()`);
+  check('settings-panel-closes', await js(`document.querySelector('#settings').open === false`));
 }
 // --selftest --extra: checks for the safety fixes and the newer features. Prints "SELFTEST check <name> PASS|FAIL".
 async function selfTestExtra() {
@@ -561,7 +628,8 @@ async function selfTestExtra() {
       check('update-live', /up to date|is available|no released version/i.test(shown), JSON.stringify(shown));
     }
   }
-  check('settings-cleaned', JSON.stringify(cleanSettings({ dialect: 'Klingon', dictionary: 'oops', model: 5 })) === JSON.stringify({ model: '', dialect: 'American', dictionary: [] }));
+  check('settings-cleaned', JSON.stringify(cleanSettings({ dialect: 'Klingon', dictionary: 'oops', model: 5, theme: 'Neon', textSize: 99, hotkeyOn: 'no', keepText: 0 })) === JSON.stringify({ model: '', dialect: 'American', theme: 'System', textSize: 'Normal', hotkeyOn: true, keepText: true, dictionary: [] }));
+  await selfTestSettings(js, check);
   // dictionary add and remove, through the window's own calls
   await js(`api.addWord('Zorblat')`);
   const lintsWith = await lintText('Zorblat is here.');

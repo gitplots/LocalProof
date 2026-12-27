@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   checkUpdate: () => ipcRenderer.invoke('update-check'),
   openUpdatePage: () => ipcRenderer.invoke('update-open'),
   version: () => ipcRenderer.invoke('app-version'),
+  setStartAtLogin: on => ipcRenderer.invoke('login-set', on),
+  openDataFolder: () => ipcRenderer.invoke('data-folder-open'),
   onRewriteChunk: fn => ipcRenderer.on('rewrite-chunk', (_e, d) => fn(d)),
   onExternalText: fn => ipcRenderer.on('external-text', (_e, d) => fn(d)),
 });
