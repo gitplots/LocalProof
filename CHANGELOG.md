@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.0
+
+- **Check for updates** button at the bottom of the window, next to the version number. It asks
+  GitHub for the newest version only when you click it, sends nothing about you or your writing,
+  and never downloads or installs anything: a newer version is reported, with a button that
+  opens the download page in your browser.
+
 ## 0.2.1
 
 First public release. LocalProof is now under the Functional Source License (FSL-1.1-ALv2). No changes to the app itself.

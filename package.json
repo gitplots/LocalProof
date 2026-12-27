@@ -1,7 +1,7 @@
 {
   "name": "localproof",
   "productName": "LocalProof",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Offline grammar and spelling checker with local AI rewrites. Nothing leaves this computer.",
   "author": "gitplots",
   "license": "FSL-1.1-ALv2",

@@ -24,6 +24,7 @@ LocalProof runs on Windows 10 and 11 (64-bit).
 - **AI rewrite** (optional). Improve clarity, make it concise, more formal, more friendly, or fix grammar only.
 - **Five kinds of English.** American, British, Canadian, Australian and Indian.
 - **Keeps your text.** What you type is saved as you go and is there next time you open LocalProof.
+- **Check for updates.** A button at the bottom of the window asks GitHub whether a newer version exists and tells you. It never downloads or installs anything by itself.
 - **Stays ready.** Closing the window keeps LocalProof running near the clock, so Ctrl + Alt + G keeps working. Right-click its icon there to quit, or to tick **Start when I sign in**.
 
 ## Turning on the AI (optional)
@@ -46,6 +47,7 @@ Ollama's "cloud" models are never offered, because they would send your text off
 ## Your privacy
 
 - LocalProof's window may only load its own files and talk to Ollama on your own computer (`127.0.0.1`). Every other web address is blocked.
+- LocalProof contacts the internet at one time only: when you click **Check for updates**. It then asks GitHub (`api.github.com`) for the newest version number. Nothing about you or your writing is sent; GitHub sees your internet address, as any website you visit does. It never checks in the background, and nothing is downloaded: if there is a newer version, a button opens the download page in your own browser.
 - Spelling and grammar rules run inside LocalProof itself, using [Harper](https://github.com/Automattic/harper).
 - Settings and your dictionary are saved in `%APPDATA%\LocalProof\settings.json`, and the text in the editor in `%APPDATA%\LocalProof\draft.txt`, so it is there next time. Empty the editor to delete it. Nothing else is stored.
 - Ctrl + Alt + G uses the clipboard to copy your selection, then puts back what was on it before, pictures and formatting included. What LocalProof itself puts on the clipboard is kept out of Windows clipboard history (Win + V) and cloud clipboard. The copy that the other program makes when LocalProof presses Ctrl + C may still show in clipboard history.

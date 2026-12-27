@@ -103,3 +103,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .words { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
 .words li { display: flex; justify-content: space-between; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
 .hint.warn { color: var(--spell); }
+
+/* Check for updates: the button sits in the footer; the answer uses the same bar as text from another app */
+.foot .link { white-space: nowrap; }
+.foot .link:disabled { text-decoration: none; cursor: default; }

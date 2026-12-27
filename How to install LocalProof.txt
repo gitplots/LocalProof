@@ -4,7 +4,7 @@ LocalProof: a free, private grammar and spelling checker
 Everything runs on your own computer. Nothing you write is sent anywhere.
 
 INSTALL
-1. Double-click LocalProof-Setup-0.2.1.exe.
+1. Double-click LocalProof-Setup-0.3.0.exe.
 2. Windows may say "Windows protected your PC". This appears because
    LocalProof is a small free app without a paid publisher certificate.
    Click "More info", then "Run anyway".

@@ -13,6 +13,9 @@ contextBridge.exposeInMainWorld('api', {
   getDraft: () => ipcRenderer.invoke('draft-get'),
   setDraft: text => ipcRenderer.invoke('draft-set', text),
   pasteBack: text => ipcRenderer.invoke('paste-back', text),
+  checkUpdate: () => ipcRenderer.invoke('update-check'),
+  openUpdatePage: () => ipcRenderer.invoke('update-open'),
+  version: () => ipcRenderer.invoke('app-version'),
   onRewriteChunk: fn => ipcRenderer.on('rewrite-chunk', (_e, d) => fn(d)),
   onExternalText: fn => ipcRenderer.on('external-text', (_e, d) => fn(d)),
 });

@@ -529,6 +529,25 @@ async function renderWords(words) {
 
 // ---------- settings + startup ----------
 $('#dialect').addEventListener('change', async e => { await api.setSettings({ dialect: e.target.value }); scheduleLint(0); });
+// ---------- check for updates: only when clicked, and it only reports ----------
+function showUpdate(msg, canOpen) {
+  $('#updateMsg').textContent = msg; $('#updateOpen').hidden = !canOpen; $('#updateBar').hidden = false;
+}
+$('#updateCheck').addEventListener('click', async () => {
+  const b = $('#updateCheck');
+  if (b.disabled) return;
+  b.disabled = true; b.textContent = 'Checking…';
+  const r = await api.checkUpdate();
+  b.disabled = false; b.textContent = 'Check for updates';
+  if (!r.ok) showUpdate(r.error || 'The update check did not work. Try again later.', false);
+  else if (r.none) showUpdate(`You have LocalProof ${r.current}. There is no released version on GitHub yet.`, false);
+  else if (r.newer) showUpdate(`LocalProof ${r.latest} is available. You have ${r.current}. Download the new installer and run it; your settings and words are kept.`, true);
+  else showUpdate(`LocalProof ${r.current} is up to date.`, false);
+});
+$('#updateOpen').addEventListener('click', () => api.openUpdatePage());
+$('#updateDismiss').addEventListener('click', () => { $('#updateBar').hidden = true; });
+api.version().then(v => { $('#appVersion').textContent = `Version ${v}`; });
+
 (async function init() {
   const s = await api.getSettings();
   $('#dialect').value = s.dialect; state.model = s.model;

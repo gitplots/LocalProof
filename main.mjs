@@ -1,6 +1,6 @@
 // LocalProof main process.
 // Everything runs on this machine: Harper (WASM) for instant checks, Ollama on 127.0.0.1 for AI rewrites.
-import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, session, Tray, Menu, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, globalShortcut, clipboard, session, Tray, Menu, nativeImage, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -405,6 +405,56 @@ ipcMain.handle('draft-set', (_e, text) => {
   if (typeof text !== 'string' || text.length > 2e6) return false;
   try { if (text) writeFileSafe(draftPath(), text); else fs.rmSync(draftPath(), { force: true }); return true; } catch { return false; }
 });
+// ---------- checking for a newer version ----------
+// The only time LocalProof contacts the internet, and only when the person clicks "Check for
+// updates". It asks GitHub for the newest release's version number. Nothing about the person or
+// their writing is sent, nothing is downloaded and nothing is installed: a newer version is
+// reported, and a button opens the download page in their own browser.
+const UPDATE_API = 'https://api.github.com/repos/gitplots/LocalProof/releases/latest';
+const UPDATE_PAGE = 'https://github.com/gitplots/LocalProof/releases/latest';
+// "v1.2.3" or "1.2.3" -> [1, 2, 3]; anything else -> null.
+function parseVersion(v) {
+  const m = /^v?(\d{1,5})\.(\d{1,5})\.(\d{1,5})$/.exec(typeof v === 'string' ? v.trim() : '');
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+function isNewerVersion(latest, current) {
+  const a = parseVersion(latest), b = parseVersion(current);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
+}
+// Turns GitHub's answer into what the window shows. Only the version number is taken from it.
+function readUpdateAnswer(status, body, current) {
+  if (status === 404) return { ok: true, current, latest: '', newer: false, none: true };
+  if (status === 403 || status === 429) return { ok: false, error: 'GitHub is not answering update checks from this network right now. Try again in an hour.' };
+  if (status !== 200) return { ok: false, error: `GitHub answered with an error (${status}). Try again later.` };
+  let tag = '';
+  try { const j = JSON.parse(body); if (j && j.draft !== true && j.prerelease !== true) tag = j.tag_name; } catch {}
+  const v = parseVersion(tag);
+  if (!v) return { ok: false, error: 'GitHub gave an answer LocalProof could not read. Try again later.' };
+  const latest = v.join('.');
+  return { ok: true, current, latest, newer: isNewerVersion(latest, current) };
+}
+let updateChecking = false;
+async function checkForUpdate() {
+  const current = app.getVersion();
+  if (updateChecking) return { ok: false, error: 'Already checking.' };
+  updateChecking = true;
+  try {
+    const r = await fetch(UPDATE_API, {
+      redirect: 'error', signal: AbortSignal.timeout(10000),
+      headers: { accept: 'application/vnd.github+json', 'user-agent': 'LocalProof' },
+    });
+    const body = (await r.text()).slice(0, 200000);
+    return readUpdateAnswer(r.status, body, current);
+  } catch {
+    return { ok: false, error: 'Could not reach GitHub. Check your internet connection and try again.' };
+  } finally { updateChecking = false; }
+}
+ipcMain.handle('update-check', () => checkForUpdate());
+// Opens the one fixed download page in the person's browser; the window cannot choose the address.
+ipcMain.handle('update-open', async () => { await shell.openExternal(UPDATE_PAGE); return true; });
+ipcMain.handle('app-version', () => app.getVersion());
 ipcMain.handle('paste-back', (_e, text) => pasteBack(typeof text === 'string' ? text : ''));
 
 // ---------- app ----------
@@ -491,6 +541,26 @@ async function selfTestExtra() {
   check('no-app-menu (Ctrl+R cannot reload)', Menu.getApplicationMenu() === null);
   check('cloud-models-hidden', isCloudModel({ name: 'gpt-oss:120b-cloud' }) && isCloudModel({ name: 'x:cloud' }) && isCloudModel({ name: 'm', remote_host: 'https://ollama.com' }) && !isCloudModel({ name: 'qwen3:8b' }));
   check('ollama-address-local-only', new URL(OLLAMA).hostname === '127.0.0.1' || new URL(OLLAMA).hostname === 'localhost', OLLAMA);
+  check('update-version-compare', isNewerVersion('v0.3.0', '0.2.1') && isNewerVersion('0.10.0', '0.9.9') && !isNewerVersion('0.2.1', '0.2.1') && !isNewerVersion('0.2.0', '0.2.1') && !isNewerVersion('nonsense', '0.2.1') && !isNewerVersion('1.0.0-beta', '0.2.1'));
+  {
+    const newer = readUpdateAnswer(200, JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://example.com/elsewhere' }), '0.2.1');
+    const same = readUpdateAnswer(200, JSON.stringify({ tag_name: 'v0.2.1' }), '0.2.1');
+    const draft = readUpdateAnswer(200, JSON.stringify({ tag_name: 'v9.9.9', draft: true }), '0.2.1');
+    check('update-answer-read', newer.ok && newer.newer && newer.latest === '9.9.9' && !('url' in newer) && same.ok && !same.newer && !draft.ok
+      && readUpdateAnswer(404, '', '0.2.1').none === true && !readUpdateAnswer(403, '', '0.2.1').ok && !readUpdateAnswer(200, '<html>', '0.2.1').ok);
+    check('update-addresses-fixed', new URL(UPDATE_API).hostname === 'api.github.com' && new URL(UPDATE_PAGE).hostname === 'github.com' && UPDATE_PAGE.startsWith('https://github.com/gitplots/LocalProof/'));
+    // the window itself still cannot reach the internet: only the main program asks GitHub
+    const blocked = await js(`fetch('https://api.github.com/').then(() => 'reached', () => 'blocked')`);
+    check('window-still-offline', blocked === 'blocked', blocked);
+    check('update-button-present', await js(`!!document.querySelector('#updateCheck') && document.querySelector('#updateBar').hidden === true`));
+    // --update-live asks GitHub for real (needs the internet; not used by the automatic checks)
+    if (process.argv.includes('--update-live')) {
+      await js(`document.querySelector('#updateCheck').click()`);
+      await sleep(6000);
+      const shown = await js(`document.querySelector('#updateBar').hidden ? '' : document.querySelector('#updateMsg').textContent`);
+      check('update-live', /up to date|is available|no released version/i.test(shown), JSON.stringify(shown));
+    }
+  }
   check('settings-cleaned', JSON.stringify(cleanSettings({ dialect: 'Klingon', dictionary: 'oops', model: 5 })) === JSON.stringify({ model: '', dialect: 'American', dictionary: [] }));
   // dictionary add and remove, through the window's own calls
   await js(`api.addWord('Zorblat')`);
